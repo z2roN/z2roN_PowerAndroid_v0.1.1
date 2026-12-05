@@ -1,0 +1,32 @@
+name: Build APK
+on: { push: {}, workflow_dispatch: {} }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '17' }
+      - name: Android SDK
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          SM="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SM" ] || SM="$(command -v sdkmanager)"
+          yes | "$SM" --licenses > /dev/null || true
+          "$SM" "platforms;android-34" "build-tools;34.0.0"
+          echo "sdk.dir=$SDK" > local.properties
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - name: Build
+        shell: bash
+        run: |
+          set +e
+          gradle assembleDebug --no-daemon --stacktrace 2>&1 | tee build.log
+          exit ${PIPESTATUS[0]}
+      - name: Show error
+        if: failure()
+        run: |
+          grep -h -m4 -A8 -E "What went wrong|error:|FAILED" build.log | head -40 | while IFS= read -r l; do echo "::error::$l"; done || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: z2roN_PowerAndroid_apk, path: "build.log\napp/build/outputs/apk/debug/*.apk" }
